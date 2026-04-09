@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Brand Vote</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f7;
+      color: #1a1a2e;
+      min-height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* Auth Screen */
+    .auth-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100dvh;
+      padding: 24px;
+    }
+    .auth-screen h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+    .auth-screen p { color: #666; margin-bottom: 32px; }
+    .auth-form { width: 100%; max-width: 360px; }
+    .auth-form input {
+      width: 100%;
+      padding: 14px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 12px;
+      font-size: 16px;
+      margin-bottom: 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .auth-form input:focus { border-color: #6C63FF; }
+    .auth-form button {
+      width: 100%;
+      padding: 14px;
+      background: #6C63FF;
+      color: white;
+      border: none;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    .auth-form button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .auth-form button:hover:not(:disabled) { opacity: 0.9; }
+    .auth-error { color: #e53e3e; font-size: 14px; margin-top: 8px; text-align: center; }
+    .auth-info { color: #666; font-size: 14px; margin-top: 8px; text-align: center; }
+
+    /* App Container */
+    .app { display: none; flex-direction: column; height: 100dvh; }
+    .app.active { display: flex; }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      padding-top: max(12px, env(safe-area-inset-top));
+    }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .progress-text { font-size: 14px; color: #666; font-weight: 600; }
+    .progress-bar {
+      height: 4px;
+      background: #e0e0e0;
+      margin: 0 16px;
+      border-radius: 2px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: #6C63FF;
+      border-radius: 2px;
+      transition: width 0.3s ease;
+    }
+
+    /* Nav */
+    .nav {
+      display: flex;
+      border-top: 1px solid #e0e0e0;
+      background: white;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+    }
+    .nav button {
+      flex: 1;
+      padding: 10px 0 6px;
+      border: none;
+      background: none;
+      font-size: 11px;
+      font-weight: 600;
+      color: #999;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .nav button.active { color: #6C63FF; }
+    .nav button svg { width: 22px; height: 22px; }
+
+    /* Card Area */
+    .card-area {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    /* Card */
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: white;
+      border-radius: 16px;
+      padding: 20px 20px 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+      position: relative;
+      touch-action: none;
+      user-select: none;
+      transition: transform 0.1s;
+    }
+    .card.swiping { transition: none; }
+    .card.animating { transition: transform 0.4s ease, opacity 0.4s ease; }
+    .card-top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .card-lens {
+      font-size: 10px;
+      font-weight: 700;
+      color: #999;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .card-round {
+      font-size: 10px;
+      color: #bbb;
+      font-weight: 600;
+    }
+    .card-name {
+      font-weight: 700;
+      text-align: center;
+      margin-bottom: 2px;
+      line-height: 1.1;
+    }
+    .card-name.short { font-size: 38px; }
+    .card-name.medium { font-size: 30px; }
+    .card-name.long { font-size: 22px; }
+    .card-stylised {
+      font-size: 13px;
+      color: #999;
+      text-align: center;
+      margin-bottom: 8px;
+      font-style: italic;
+    }
+    .card-badges {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .badge-front-runner {
+      background: #fef3c7;
+      color: #b45309;
+    }
+    .badge-liked {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .badge-disliked {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .card-desc {
+      font-size: 14px;
+      color: #555;
+      text-align: center;
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+    .card-desc.long-desc { font-size: 13px; }
+    .card-divider {
+      height: 1px;
+      background: #f0f0f0;
+      margin: 10px 0;
+    }
+    .card-stats {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+    }
+    .card-stat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .card-stat-value {
+      font-size: 16px;
+      font-weight: 700;
+      color: #1a1a2e;
+    }
+    .card-stat-label {
+      font-size: 9px;
+      color: #aaa;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      margin-top: 1px;
+    }
+    .card-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      justify-content: center;
+      margin-top: 10px;
+    }
+    .chip {
+      padding: 3px 8px;
+      background: #f0f7ff;
+      color: #3b82f6;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .chip.origin {
+      background: #f5f0ff;
+      color: #7c3aed;
+    }
+
+    /* Swipe Overlays */
+    .overlay {
+      position: absolute;
+      top: 16px;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 18px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .overlay-like { right: 16px; color: #22c55e; border: 3px solid #22c55e; }
+    .overlay-nope { left: 16px; color: #ef4444; border: 3px solid #ef4444; }
+    .overlay-super { left: 50%; transform: translateX(-50%); top: auto; bottom: 16px; color: #f59e0b; border: 3px solid #f59e0b; }
+
+    /* Action Buttons */
+    .actions {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      padding: 16px;
+    }
+    .action-btn {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      border: 2px solid;
+      background: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s, box-shadow 0.15s;
+      font-size: 24px;
+    }
+    .action-btn:active { transform: scale(0.9); }
+    .btn-nope { border-color: #ef4444; color: #ef4444; }
+    .btn-super { border-color: #f59e0b; color: #f59e0b; }
+    .btn-like { border-color: #22c55e; color: #22c55e; }
+
+    /* Complete */
+    .complete {
+      text-align: center;
+      padding: 40px 24px;
+    }
+    .complete h2 { font-size: 24px; margin-bottom: 8px; }
+    .complete p { color: #666; line-height: 1.5; }
+
+    /* Results Tab */
+    .results-view {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .results-section { margin-bottom: 24px; }
+    .results-section h3 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .result-card {
+      background: white;
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .result-card.super-match {
+      border: 2px solid #f59e0b;
+      background: #fffbeb;
+    }
+    .result-name { font-weight: 600; }
+    .result-votes { display: flex; gap: 8px; font-size: 13px; color: #666; }
+    .stats-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      flex: 1;
+      background: white;
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat-number { font-size: 28px; font-weight: 700; color: #6C63FF; }
+    .stat-label { font-size: 12px; color: #666; margin-top: 2px; }
+    .empty-msg { color: #999; font-style: italic; text-align: center; padding: 20px; }
+
+    /* Sign out */
+    .sign-out {
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      background: white;
+      font-size: 12px;
+      color: #666;
+      cursor: pointer;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<!-- Auth Screen -->
+<div class="auth-screen" id="authScreen">
+  <h1>Brand Vote</h1>
+  <p>Sign in to start voting on brand names</p>
+  <div class="auth-form">
+    <input type="email" id="emailInput" placeholder="Your email" autocomplete="email">
+    <input type="password" id="passwordInput" placeholder="Password" autocomplete="current-password">
+    <button id="signInBtn" onclick="signIn()">Sign in</button>
+    <button id="signUpBtn" onclick="signUp()" style="background:white;color:#6C63FF;border:2px solid #6C63FF;">Create account</button>
+    <div id="authError" class="auth-error hidden"></div>
+    <div id="authInfo" class="auth-info hidden"></div>
+  </div>
+</div>
+
+<!-- Main App -->
+<div class="app" id="app">
+  <div class="header">
+    <h1 id="viewTitle">Brand Vote</h1>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="progress-text" id="progressText"></span>
+      <button class="sign-out" onclick="signOut()">Sign out</button>
+    </div>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+
+  <!-- Vote View -->
+  <div id="voteView">
+    <div class="card-area" id="cardArea"></div>
+    <div class="actions" id="actionsBar">
+      <button class="action-btn btn-nope" onclick="vote('disliked')">&#10005;</button>
+      <button class="action-btn btn-super" onclick="vote('super_liked')">&#9733;</button>
+      <button class="action-btn btn-like" onclick="vote('liked')">&#9829;</button>
+    </div>
+  </div>
+
+  <!-- Results View -->
+  <div id="resultsView" class="hidden">
+    <div class="results-view" id="resultsContent"></div>
+  </div>
+
+  <!-- Nav -->
+  <div class="nav">
+    <button class="active" id="navVote" onclick="showView('vote')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M17 4v16M3 8h4M17 8h4M3 12h18M3 16h4M17 16h4"/></svg>
+      Vote
+    </button>
+    <button id="navResults" onclick="showView('results')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
+      Results
+    </button>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://ahesfdfgcdtifokwdkik.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFoZXNmZGZnY2R0aWZva3dka2lrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjcxNDQ4NTcsImV4cCI6MjA4MjcyMDg1N30.knWey4kLg_g3A-idRlJ8IepqGNujIxGQ5I1SX-zvGjw';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let allNames = [];
+let myVotes = {};
+let currentIndex = 0;
+let currentUser = null;
+let touchStartX = 0, touchStartY = 0, touchDx = 0, touchDy = 0;
+let isDragging = false;
+
+// ---- AUTH ----
+async function checkSession() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session?.user) {
+    currentUser = session.user;
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('app').classList.add('active');
+    await loadData();
+  }
+}
+
+async function signIn() {
+  const email = document.getElementById('emailInput').value.trim();
+  const password = document.getElementById('passwordInput').value;
+  if (!email || !password) { showError('Enter email and password'); return; }
+  hideEl('authError');
+  document.getElementById('signInBtn').disabled = true;
+  document.getElementById('signInBtn').textContent = 'Signing in...';
+
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) {
+    showError(error.message);
+    document.getElementById('signInBtn').disabled = false;
+    document.getElementById('signInBtn').textContent = 'Sign in';
+    return;
+  }
+  currentUser = data.user;
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('app').classList.add('active');
+  await loadData();
+}
+
+async function signUp() {
+  const email = document.getElementById('emailInput').value.trim();
+  const password = document.getElementById('passwordInput').value;
+  if (!email || !password) { showError('Enter email and password'); return; }
+  if (password.length < 6) { showError('Password must be at least 6 characters'); return; }
+  hideEl('authError');
+
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: 'https://brand-vote-rouge.vercel.app' } });
+  if (error) { showError(error.message); return; }
+  if (data.user && !data.user.confirmed_at) {
+    showInfo('Check your email to confirm your account, then sign in.');
+    return;
+  }
+  currentUser = data.user;
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('app').classList.add('active');
+  await loadData();
+}
+
+async function signOut() {
+  await sb.auth.signOut();
+  location.reload();
+}
+
+// ---- DATA ----
+async function loadData() {
+  // Load all brand names
+  const { data: names, error } = await sb.from('brand_names').select('*').order('candidate_number', { ascending: true, nullsFirst: false });
+  if (error) { console.error('Failed to load names:', error); return; }
+  allNames = names || [];
+
+  // Load my existing votes
+  const { data: votes } = await sb.from('brand_name_votes').select('brand_name_id, vote').eq('user_id', currentUser.id);
+  myVotes = {};
+  (votes || []).forEach(v => { myVotes[v.brand_name_id] = v.vote; });
+
+  // Find first unvoted
+  currentIndex = allNames.findIndex(n => !myVotes[n.id]);
+  if (currentIndex === -1) currentIndex = allNames.length;
+
+  updateProgress();
+  renderCard();
+}
+
+// ---- VOTING ----
+async function vote(voteValue) {
+  const name = allNames[currentIndex];
+  if (!name) return;
+
+  // Record locally immediately
+  myVotes[name.id] = voteValue;
+
+  // Animate card out
+  const card = document.querySelector('.card');
+  if (card) {
+    card.classList.add('animating');
+    if (voteValue === 'liked') card.style.transform = 'translateX(150%) rotate(20deg)';
+    else if (voteValue === 'disliked') card.style.transform = 'translateX(-150%) rotate(-20deg)';
+    else card.style.transform = 'translateY(-150%)';
+    card.style.opacity = '0';
+  }
+
+  // Save to Supabase
+  sb.from('brand_name_votes').upsert({
+    brand_name_id: name.id,
+    user_id: currentUser.id,
+    vote: voteValue,
+  }, { onConflict: 'brand_name_id,user_id' }).then(({ error }) => {
+    if (error) console.error('Vote save failed:', error);
+  });
+
+  // Next card after animation
+  setTimeout(() => {
+    // Find next unvoted
+    let next = currentIndex + 1;
+    while (next < allNames.length && myVotes[allNames[next].id]) next++;
+    currentIndex = next;
+    updateProgress();
+    renderCard();
+  }, 350);
+}
+
+// ---- UI ----
+function renderCard() {
+  const area = document.getElementById('cardArea');
+  const actions = document.getElementById('actionsBar');
+
+  if (currentIndex >= allNames.length) {
+    const voted = Object.keys(myVotes).length;
+    area.innerHTML = `<div class="complete"><h2>All done!</h2><p>You've voted on all ${voted} names.<br>Check the Results tab.</p></div>`;
+    actions.classList.add('hidden');
+    return;
+  }
+
+  actions.classList.remove('hidden');
+  const n = allNames[currentIndex];
+  const displayName = n.stylised || n.name;
+
+  // Responsive name size
+  const nameLen = displayName.length;
+  const nameClass = nameLen <= 10 ? 'short' : nameLen <= 18 ? 'medium' : 'long';
+
+  // Stylised subtitle (only if different from name)
+  let stylised = '';
+  if (n.stylised && n.stylised !== n.name) stylised = `<div class="card-stylised">also written: ${n.name}</div>`;
+
+  // Badges: front runner + Robbie's initial reaction
+  let badges = '';
+  if (n.is_front_runner) badges += `<span class="badge badge-front-runner">&#9733; Front Runner</span>`;
+  if (n.robbie_initial === 'liked') badges += `<span class="badge badge-liked">R: Liked</span>`;
+  else if (n.robbie_initial === 'disliked') badges += `<span class="badge badge-disliked">R: Disliked</span>`;
+
+  // Description — adapt font size for long text
+  let desc = '';
+  if (n.description) {
+    const descClass = n.description.length > 120 ? 'card-desc long-desc' : 'card-desc';
+    desc = `<div class="${descClass}">${n.description}</div>`;
+  }
+
+  // Stats row
+  const letters = n.letter_count || n.name.length;
+  const syllables = n.syllable_count;
+  const words = n.word_count || n.name.split(' ').length;
+
+  // Tags: themes + origin language
+  let tags = '';
+  if (n.themes && n.themes.length) n.themes.forEach(t => { tags += `<span class="chip">${t}</span>`; });
+  if (n.origin_language) tags += `<span class="chip origin">${n.origin_language}</span>`;
+
+  area.innerHTML = `
+    <div class="card" id="activeCard">
+      <div class="overlay overlay-like" id="olLike">LIKE</div>
+      <div class="overlay overlay-nope" id="olNope">NOPE</div>
+      <div class="overlay overlay-super" id="olSuper">SUPER</div>
+      <div class="card-top-row">
+        <span class="card-lens">${n.lens || ''}</span>
+        <span class="card-round">R${n.round || '?'}</span>
+      </div>
+      <div class="card-name ${nameClass}">${displayName}</div>
+      ${stylised}
+      ${badges ? `<div class="card-badges">${badges}</div>` : ''}
+      ${desc}
+      <div class="card-divider"></div>
+      <div class="card-stats">
+        <div class="card-stat"><span class="card-stat-value">${letters}</span><span class="card-stat-label">Letters</span></div>
+        ${syllables ? `<div class="card-stat"><span class="card-stat-value">${syllables}</span><span class="card-stat-label">Syllables</span></div>` : ''}
+        ${words > 1 ? `<div class="card-stat"><span class="card-stat-value">${words}</span><span class="card-stat-label">Words</span></div>` : ''}
+      </div>
+      ${tags ? `<div class="card-meta">${tags}</div>` : ''}
+    </div>
+  `;
+
+  // Attach touch/mouse events
+  const card = document.getElementById('activeCard');
+  card.addEventListener('pointerdown', onPointerDown);
+}
+
+function updateProgress() {
+  const voted = Object.keys(myVotes).length;
+  const total = allNames.length;
+  document.getElementById('progressText').textContent = `${voted} / ${total}`;
+  document.getElementById('progressFill').style.width = total ? `${(voted / total) * 100}%` : '0%';
+}
+
+// ---- SWIPE GESTURES ----
+function onPointerDown(e) {
+  const card = document.getElementById('activeCard');
+  if (!card) return;
+  isDragging = true;
+  touchStartX = e.clientX;
+  touchStartY = e.clientY;
+  touchDx = 0; touchDy = 0;
+  card.classList.add('swiping');
+  card.setPointerCapture(e.pointerId);
+  card.addEventListener('pointermove', onPointerMove);
+  card.addEventListener('pointerup', onPointerUp);
+}
+
+function onPointerMove(e) {
+  if (!isDragging) return;
+  const card = document.getElementById('activeCard');
+  if (!card) return;
+  touchDx = e.clientX - touchStartX;
+  touchDy = e.clientY - touchStartY;
+  const rotation = touchDx * 0.08;
+  card.style.transform = `translate(${touchDx}px, ${touchDy}px) rotate(${rotation}deg)`;
+
+  // Show overlays
+  const likeOl = document.getElementById('olLike');
+  const nopeOl = document.getElementById('olNope');
+  const superOl = document.getElementById('olSuper');
+  likeOl.style.opacity = Math.min(1, Math.max(0, touchDx / 80));
+  nopeOl.style.opacity = Math.min(1, Math.max(0, -touchDx / 80));
+  superOl.style.opacity = Math.min(1, Math.max(0, -touchDy / 80));
+}
+
+function onPointerUp(e) {
+  if (!isDragging) return;
+  isDragging = false;
+  const card = document.getElementById('activeCard');
+  if (!card) return;
+  card.classList.remove('swiping');
+  card.removeEventListener('pointermove', onPointerMove);
+  card.removeEventListener('pointerup', onPointerUp);
+
+  const threshold = 80;
+  if (touchDx > threshold) { vote('liked'); return; }
+  if (touchDx < -threshold) { vote('disliked'); return; }
+  if (touchDy < -threshold) { vote('super_liked'); return; }
+
+  // Snap back
+  card.classList.add('animating');
+  card.style.transform = '';
+  document.getElementById('olLike').style.opacity = 0;
+  document.getElementById('olNope').style.opacity = 0;
+  document.getElementById('olSuper').style.opacity = 0;
+  setTimeout(() => card.classList.remove('animating'), 300);
+}
+
+// ---- VIEWS ----
+function showView(view) {
+  document.getElementById('voteView').classList.toggle('hidden', view !== 'vote');
+  document.getElementById('resultsView').classList.toggle('hidden', view !== 'results');
+  document.getElementById('navVote').classList.toggle('active', view === 'vote');
+  document.getElementById('navResults').classList.toggle('active', view === 'results');
+  document.getElementById('viewTitle').textContent = view === 'vote' ? 'Brand Vote' : 'Results';
+  if (view === 'results') loadResults();
+}
+
+async function loadResults() {
+  const content = document.getElementById('resultsContent');
+  content.innerHTML = '<div class="empty-msg">Loading...</div>';
+
+  // Get all votes (mine + partner via RLS)
+  const { data: allVotes } = await sb.from('brand_name_votes').select('brand_name_id, user_id, vote');
+
+  const votesByName = {};
+  const users = new Set();
+  (allVotes || []).forEach(v => {
+    users.add(v.user_id);
+    if (!votesByName[v.brand_name_id]) votesByName[v.brand_name_id] = {};
+    votesByName[v.brand_name_id][v.user_id] = v.vote;
+  });
+
+  const userIds = [...users];
+  const myId = currentUser.id;
+  const partnerId = userIds.find(id => id !== myId);
+
+  const myVoteCount = (allVotes || []).filter(v => v.user_id === myId).length;
+  const partnerVoteCount = partnerId ? (allVotes || []).filter(v => v.user_id === partnerId).length : 0;
+
+  // Categorize
+  const superMatches = [], matches = [], divergences = [];
+  const nameMap = {};
+  allNames.forEach(n => { nameMap[n.id] = n; });
+
+  Object.entries(votesByName).forEach(([nameId, votes]) => {
+    const myV = votes[myId];
+    const pV = partnerId ? votes[partnerId] : null;
+    if (!myV || !pV) return;
+    const name = nameMap[nameId];
+    if (!name) return;
+
+    const myPositive = myV === 'liked' || myV === 'super_liked';
+    const pPositive = pV === 'liked' || pV === 'super_liked';
+
+    if (myV === 'super_liked' && pV === 'super_liked') {
+      superMatches.push({ name, myV, pV });
+    } else if (myPositive && pPositive) {
+      matches.push({ name, myV, pV });
+    } else if (myPositive !== pPositive) {
+      divergences.push({ name, myV, pV });
+    }
+  });
+
+  const voteIcon = v => v === 'super_liked' ? '⭐' : v === 'liked' ? '💚' : '❌';
+
+  let html = `
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-number">${myVoteCount}</div><div class="stat-label">You</div></div>
+      <div class="stat-box"><div class="stat-number">${partnerVoteCount}</div><div class="stat-label">Partner</div></div>
+      <div class="stat-box"><div class="stat-number">${allNames.length}</div><div class="stat-label">Total</div></div>
+    </div>
+  `;
+
+  if (superMatches.length) {
+    html += `<div class="results-section"><h3>⭐ Super Matches (${superMatches.length})</h3>`;
+    superMatches.forEach(m => {
+      html += `<div class="result-card super-match"><span class="result-name">${m.name.stylised || m.name.name}</span><div class="result-votes"><span>${voteIcon(m.myV)} You</span><span>${voteIcon(m.pV)} Partner</span></div></div>`;
+    });
+    html += '</div>';
+  }
+
+  if (matches.length) {
+    html += `<div class="results-section"><h3>💚 Matches (${matches.length})</h3>`;
+    matches.forEach(m => {
+      html += `<div class="result-card"><span class="result-name">${m.name.stylised || m.name.name}</span><div class="result-votes"><span>${voteIcon(m.myV)} You</span><span>${voteIcon(m.pV)} Partner</span></div></div>`;
+    });
+    html += '</div>';
+  }
+
+  if (divergences.length) {
+    html += `<div class="results-section"><h3>🔀 Divergences (${divergences.length})</h3>`;
+    divergences.forEach(m => {
+      html += `<div class="result-card"><span class="result-name">${m.name.stylised || m.name.name}</span><div class="result-votes"><span>${voteIcon(m.myV)} You</span><span>${voteIcon(m.pV)} Partner</span></div></div>`;
+    });
+    html += '</div>';
+  }
+
+  if (!superMatches.length && !matches.length && !divergences.length) {
+    if (!partnerId) {
+      html += '<div class="empty-msg">No partner votes yet. Results appear when both of you have voted.</div>';
+    } else {
+      html += '<div class="empty-msg">No overlapping votes yet. Keep voting!</div>';
+    }
+  }
+
+  content.innerHTML = html;
+}
+
+// ---- HELPERS ----
+function showError(msg) { const el = document.getElementById('authError'); el.textContent = msg; el.classList.remove('hidden'); }
+function showInfo(msg) { const el = document.getElementById('authInfo'); el.textContent = msg; el.classList.remove('hidden'); }
+function showEl(id) { document.getElementById(id).classList.remove('hidden'); }
+function hideEl(id) { document.getElementById(id).classList.add('hidden'); }
+
+// ---- INIT ----
+// Handle magic link redirect (auth tokens in URL hash)
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_IN' && session?.user && !currentUser) {
+    currentUser = session.user;
+    document.getElementById('authScreen').style.display = 'none';
+    document.getElementById('app').classList.add('active');
+    loadData();
+  }
+});
+checkSession();
+</script>
+</body>
+</html>
